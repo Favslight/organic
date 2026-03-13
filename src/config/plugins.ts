@@ -1,7 +1,10 @@
-﻿import { FastifyInstance } from 'fastify';
+import { FastifyInstance } from 'fastify';
 
 export const registerPlugins = async (app: FastifyInstance) => {
-  await app.register(import('@fastify/cors'), { origin: true });
+  await app.register(import('@fastify/cors'), {
+    origin: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD'],
+  });
   await app.register(import('@fastify/sensible'));
   await app.register(import('@fastify/multipart'));
 
