@@ -105,5 +105,46 @@ export const paymentService = {
 
       return { message: 'Payment verified successfully', order_id: orderId };
     });
+  },
+
+  rejectPayment: async (orderId: number, adminUserId: number, reason?: string) => {
+    return withTransaction(async (client) => {
+      const orderResult = await client.query(
+        'SELECT id, user_id, total_amount, payment_status, payment_reference FROM orders WHERE id = $1 FOR UPDATE',
+        [orderId]
+      );
+      
+      if (!orderResult.rowCount) {
+        throw new AppError('Order not found', 404);
+      }
+      
+      const order = orderResult.rows[0];
+      
+      if (order.payment_status === 'paid') {
+        throw new AppError('Cannot reject already verified payment', 400);
+      }
+      
+      if (order.payment_status === 'rejected') {
+        throw new AppError('Payment already rejected', 400);
+      }
+
+      await client.query(
+        'UPDATE orders SET payment_status = $1, verified_by = $2, verified_at = NOW() WHERE id = $3', 
+        ['rejected', adminUserId, orderId]
+      );
+
+      const userResult = await client.query('SELECT email, fullname FROM users WHERE id = $1', [order.user_id]);
+      const user = userResult.rows[0];
+
+      await emailService.sendPaymentRejection({
+        email: user.email,
+        name: user.fullname,
+        orderId: orderId,
+        reference: order.payment_reference,
+        reason: reason || 'Payment not received or invalid'
+      });
+
+      return { message: 'Payment rejected successfully', order_id: orderId };
+    });
   }
 };

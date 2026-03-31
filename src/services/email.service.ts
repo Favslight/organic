@@ -55,5 +55,25 @@ export const emailService = {
         Once payment is made, your order will be processed. You will receive a confirmation email once your payment is verified.<br/><br/>
         Thank you for shopping with us.`
     });
+  },
+
+  sendPaymentRejection: async (payload: { 
+    email: string; 
+    name: string; 
+    orderId: number;
+    reference: string;
+    reason: string;
+  }) => {
+    await resend.emails.send({
+      from: 'Organic Store <no-reply@organicstore.com>',
+      to: [payload.email],
+      subject: `Order #${payload.orderId} - Payment Rejected`,
+      html: `Hello ${payload.name || 'Customer'},<br/><br/>
+        We regret to inform you that your payment for <strong>Order #${payload.orderId}</strong> has been rejected.<br/><br/>
+        <strong>Reference:</strong> ${payload.reference}<br/>
+        <strong>Reason:</strong> ${payload.reason}<br/><br/>
+        If you believe this is an error or have questions, please contact our support team.<br/><br/>
+        Thank you for your understanding.`
+    });
   }
 };

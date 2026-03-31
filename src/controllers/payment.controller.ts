@@ -20,5 +20,16 @@ export const paymentController = {
     } catch (error) {
       handleServiceError(reply, error);
     }
+  },
+  rejectPayment: async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const { orderId } = request.params as { orderId: string };
+      const adminUser = request.user as { id: number };
+      const { reason } = request.body as { reason?: string };
+      const result = await paymentService.rejectPayment(Number(orderId), adminUser.id, reason);
+      reply.send(result);
+    } catch (error) {
+      handleServiceError(reply, error);
+    }
   }
 };
