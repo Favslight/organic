@@ -113,8 +113,29 @@ export const adminService = {
     return result.rows;
   },
   listOrders: async () => {
-    const result = await query('SELECT * FROM orders ORDER BY created_at DESC');
-    return result.rows;
+    const ordersResult = await query(`
+      SELECT o.id, o.total_amount, o.payment_reference, o.payment_status, o.verified_by, o.verified_at, o.created_at,
+        u.id as user_id, u.fullname as customer_name, u.email as customer_email, u.phone as customer_phone,
+        verifier.fullname as verified_by_name
+      FROM orders o
+      LEFT JOIN users u ON o.user_id = u.id
+      LEFT JOIN users verifier ON o.verified_by = verifier.id
+      ORDER BY o.created_at DESC
+    `);
+    
+    const orders = ordersResult.rows;
+    
+    for (const order of orders) {
+      const itemsResult = await query(`
+        SELECT oi.id, oi.product_id, oi.quantity, oi.price, p.name as product_name
+        FROM order_items oi
+        LEFT JOIN products p ON oi.product_id = p.id
+        WHERE oi.order_id = $1
+      `, [order.id]);
+      order.items = itemsResult.rows;
+    }
+    
+    return orders;
   },
   listPhysicalSales: async () => {
     const result = await query('SELECT * FROM physical_sales ORDER BY created_at DESC');

@@ -45,6 +45,8 @@ CREATE TABLE IF NOT EXISTS orders (
   total_amount NUMERIC(12,2) NOT NULL,
   payment_reference VARCHAR(120),
   payment_status VARCHAR(20) NOT NULL DEFAULT 'pending',
+  verified_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  verified_at TIMESTAMP,
   created_at TIMESTAMP DEFAULT NOW()
 );
 
