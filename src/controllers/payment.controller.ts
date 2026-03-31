@@ -11,9 +11,11 @@ export const paymentController = {
       handleServiceError(reply, error);
     }
   },
-  handleWebhook: async (request: FastifyRequest, reply: FastifyReply) => {
+  verifyPayment: async (request: FastifyRequest, reply: FastifyReply) => {
     try {
-      const result = await paymentService.handleWebhook(request);
+      const { orderId } = request.params as { orderId: string };
+      const adminUser = request.user as { id: number };
+      const result = await paymentService.verifyPayment(Number(orderId), adminUser.id);
       reply.send(result);
     } catch (error) {
       handleServiceError(reply, error);

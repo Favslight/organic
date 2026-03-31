@@ -15,5 +15,45 @@ export const emailService = {
       subject: `Order #${payload.orderId} payment received`,
       html: `Hello ${payload.name || 'Customer'},<br/><br/>Your payment has been received.<br/><br/>Order ID: ${payload.orderId}<br/>Items:<br/>${lines}<br/><br/>Total: ${payload.total}<br/><br/>Thank you for shopping with us.`
     });
+  },
+
+  sendPaymentInstructions: async (payload: { 
+    email: string; 
+    name: string; 
+    invoice: {
+      order_id: number;
+      reference: string;
+      total_amount: number;
+      created_at: string;
+      bank_details: {
+        account_number: string;
+        account_name: string;
+        bank_name: string;
+      };
+      payment_instructions: string;
+    }
+  }) => {
+    const { invoice } = payload;
+    const formattedDate = new Date(invoice.created_at).toLocaleDateString();
+    
+    await resend.emails.send({
+      from: 'Organic Store <no-reply@organicstore.com>',
+      to: [payload.email],
+      subject: `Invoice #${invoice.reference} - Bank Transfer Instructions`,
+      html: `Hello ${payload.name || 'Customer'},<br/><br/>
+        Thank you for your order. Please complete your payment using the bank transfer details below:<br/><br/>
+        <strong>INVOICE DETAILS</strong><br/>
+        Order ID: ${invoice.order_id}<br/>
+        Reference: ${invoice.reference}<br/>
+        Date: ${formattedDate}<br/>
+        Amount: ₦${invoice.total_amount.toLocaleString()}<br/><br/>
+        <strong>BANK TRANSFER DETAILS</strong><br/>
+        Bank Name: ${invoice.bank_details.bank_name}<br/>
+        Account Number: ${invoice.bank_details.account_number}<br/>
+        Account Name: ${invoice.bank_details.account_name}<br/><br/>
+        <strong>IMPORTANT:</strong> Please use <strong>"${invoice.reference}"</strong> as the description/narration when making the transfer.<br/><br/>
+        Once payment is made, your order will be processed. You will receive a confirmation email once your payment is verified.<br/><br/>
+        Thank you for shopping with us.`
+    });
   }
 };

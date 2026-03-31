@@ -3,9 +3,6 @@ import { env } from '../config/env';
 import { query, withTransaction } from '../db';
 import { AppError } from '../utils/errors';
 import { emailService } from './email.service';
-import crypto from 'crypto';
-import axios from 'axios';
-import { appConfig } from '../config/app';
 
 export const paymentService = {
   initializePayment: async (user: { id: number; email: string }, payload: { items: { product_id: number; quantity: number; price: number }[] }) => {
@@ -27,10 +24,11 @@ export const paymentService = {
       }
 
       const orderResult = await client.query(
-        'INSERT INTO orders (user_id, total_amount, payment_status) VALUES ($1, $2, $3) RETURNING id, total_amount',
+        'INSERT INTO orders (user_id, total_amount, payment_status) VALUES ($1, $2, $3) RETURNING id, total_amount, created_at',
         [user.id, totalAmount, 'pending']
       );
       const orderId = orderResult.rows[0].id;
+      const createdAt = orderResult.rows[0].created_at;
 
       for (const item of payload.items) {
         await client.query(
@@ -39,63 +37,55 @@ export const paymentService = {
         );
       }
 
-      const response = await axios.post(
-        `${appConfig.paystackBaseUrl}/transaction/initialize`,
-        {
-          email: user.email,
-          amount: totalAmount * 100,
-          reference: `order_${orderId}_${Date.now()}`,
-          metadata: { order_id: orderId }
-        },
-        {
-          headers: {
-            Authorization: `Bearer ${env.paystackSecretKey}`
-          }
-        }
-      );
-
-      const paymentReference = response.data.data.reference as string;
+      const paymentReference = `ORDER-${orderId}-${new Date(createdAt).getTime()}`;
       await client.query('UPDATE orders SET payment_reference = $1 WHERE id = $2', [paymentReference, orderId]);
 
-      return { authorization_url: response.data.data.authorization_url, reference: paymentReference, order_id: orderId };
+      const invoice = {
+        order_id: orderId,
+        reference: paymentReference,
+        total_amount: totalAmount,
+        created_at: createdAt,
+        bank_details: {
+          account_number: env.bankAccount.number,
+          account_name: env.bankAccount.name,
+          bank_name: env.bankAccount.bank
+        },
+        payment_instructions: `Please transfer ₦${totalAmount.toLocaleString()} to the account below. Use "${paymentReference}" as the description/narration.`
+      };
+
+      const userResult = await client.query('SELECT email, fullname FROM users WHERE id = $1', [user.id]);
+      const userInfo = userResult.rows[0];
+
+      await emailService.sendPaymentInstructions({
+        email: userInfo.email,
+        name: userInfo.fullname,
+        invoice
+      });
+
+      return invoice;
     });
   },
-  handleWebhook: async (request: FastifyRequest) => {
-    const signature = request.headers['x-paystack-signature'] as string | undefined;
-    const rawBody = (request as any).rawBody as string | undefined;
-    if (!signature || !rawBody) {
-      throw new AppError('Invalid webhook payload', 400);
-    }
 
-    const computed = crypto
-      .createHmac('sha512', env.paystackSecretKey)
-      .update(rawBody)
-      .digest('hex');
-    if (computed !== signature) {
-      throw new AppError('Invalid webhook signature', 401);
-    }
-
-    const event = JSON.parse(rawBody);
-    if (event.event !== 'charge.success') {
-      return { message: 'Event ignored' };
-    }
-
-    const orderId = event.data?.metadata?.order_id;
-    if (!orderId) {
-      throw new AppError('Missing order id', 400);
-    }
-
+  verifyPayment: async (orderId: number, adminUserId: number) => {
     return withTransaction(async (client) => {
-      const orderResult = await client.query('SELECT id, user_id, total_amount, payment_status FROM orders WHERE id = $1 FOR UPDATE', [orderId]);
+      const orderResult = await client.query(
+        'SELECT id, user_id, total_amount, payment_status, payment_reference FROM orders WHERE id = $1 FOR UPDATE',
+        [orderId]
+      );
+      
       if (!orderResult.rowCount) {
         throw new AppError('Order not found', 404);
       }
+      
       const order = orderResult.rows[0];
+      
       if (order.payment_status === 'paid') {
-        return { message: 'Already processed' };
+        throw new AppError('Payment already verified', 400);
       }
 
-      await client.query('UPDATE orders SET payment_status = $1 WHERE id = $2', ['paid', orderId]);
+      await client.query('UPDATE orders SET payment_status = $1, verified_by = $2, verified_at = NOW() WHERE id = $3', 
+        ['paid', adminUserId, orderId]
+      );
 
       const items = await client.query('SELECT product_id, quantity, price FROM order_items WHERE order_id = $1', [orderId]);
       for (const item of items.rows) {
@@ -113,7 +103,7 @@ export const paymentService = {
         total: order.total_amount
       });
 
-      return { message: 'Payment processed' };
+      return { message: 'Payment verified successfully', order_id: orderId };
     });
   }
 };
