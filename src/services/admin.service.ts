@@ -4,18 +4,6 @@ import { withTransaction, query } from '../db';
 import { AppError } from '../utils/errors';
 import { cloudinary } from '../config/cloudinary';
 
-const uploadImage = async (request: FastifyRequest) => {
-  const data = await request.file();
-  if (!data) {
-    return { image_url: null, image_public_id: null };
-  }
-  const buffer = await data.toBuffer();
-  const result = await cloudinary.uploader.upload(`data:${data.mimetype};base64,${buffer.toString('base64')}`, {
-    folder: 'organic-products'
-  });
-  return { image_url: result.secure_url, image_public_id: result.public_id };
-};
-
 const ensureProductStock = async (client: PoolClient, productId: number, quantity: number) => {
   const product = await client.query('SELECT id, stock_quantity FROM products WHERE id = $1 FOR UPDATE', [productId]);
   if (!product.rowCount) {
@@ -28,11 +16,10 @@ const ensureProductStock = async (client: PoolClient, productId: number, quantit
 };
 
 export const adminService = {
-  createProduct: async (payload: any, request: FastifyRequest) => {
-    const image = await uploadImage(request);
+  createProduct: async (payload: { name: string; description?: string; price: number; stock_quantity: number; image_url?: string; image_public_id?: string }) => {
     const result = await query(
       'INSERT INTO products (name, description, price, stock_quantity, image_url, image_public_id) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *',
-      [payload.name, payload.description, payload.price, payload.stock_quantity, image.image_url, image.image_public_id]
+      [payload.name, payload.description, payload.price, payload.stock_quantity, payload.image_url || null, payload.image_public_id || null]
     );
     return result.rows[0];
   },
@@ -40,11 +27,10 @@ export const adminService = {
     const result = await query('SELECT * FROM products ORDER BY created_at DESC');
     return result.rows;
   },
-  updateProduct: async (id: number, payload: any, request: FastifyRequest) => {
-    const image = await uploadImage(request);
+  updateProduct: async (id: number, payload: { name?: string; description?: string; price?: number; stock_quantity?: number; image_url?: string; image_public_id?: string }) => {
     const result = await query(
       'UPDATE products SET name = COALESCE($1, name), description = COALESCE($2, description), price = COALESCE($3, price), stock_quantity = COALESCE($4, stock_quantity), image_url = COALESCE($5, image_url), image_public_id = COALESCE($6, image_public_id) WHERE id = $7 RETURNING *',
-      [payload.name ?? null, payload.description ?? null, payload.price ?? null, payload.stock_quantity ?? null, image.image_url, image.image_public_id, id]
+      [payload.name ?? null, payload.description ?? null, payload.price ?? null, payload.stock_quantity ?? null, payload.image_url ?? null, payload.image_public_id ?? null, id]
     );
     if (!result.rowCount) {
       throw new AppError('Product not found', 404);

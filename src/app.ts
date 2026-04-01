@@ -7,7 +7,10 @@ import { registerAuth, requireAdmin, requireCustomer, requireSalesGirl } from '.
 import { attachAuthApp } from './utils/auth-app';
 
 export const buildApp = async () => {
-  const app = Fastify({ logger: true });
+  const app = Fastify({ 
+    logger: true,
+    bodyLimit: 10 * 1024 * 1024 // 10MB body limit
+  });
 
   await registerPlugins(app);
 

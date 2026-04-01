@@ -5,7 +5,7 @@ import { handleServiceError } from '../utils/responses';
 export const adminController = {
   createProduct: async (request: FastifyRequest, reply: FastifyReply) => {
     try {
-      const result = await adminService.createProduct(request.body as any, request as any);
+      const result = await adminService.createProduct(request.body as any);
       reply.send(result);
     } catch (error) {
       handleServiceError(reply, error);
@@ -21,7 +21,7 @@ export const adminController = {
   },
   updateProduct: async (request: FastifyRequest, reply: FastifyReply) => {
     try {
-      const result = await adminService.updateProduct(Number((request.params as any).id), request.body as any, request as any);
+      const result = await adminService.updateProduct(Number((request.params as any).id), request.body as any);
       reply.send(result);
     } catch (error) {
       handleServiceError(reply, error);
