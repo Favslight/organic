@@ -4,8 +4,35 @@ import { PhysicalSaleItemInput } from '../types';
 
 export const salesService = {
   createPhysicalSale: async (user: { id: number }, payload: { items: PhysicalSaleItemInput[] }) => {
-    if (!payload.items?.length) {
-      throw new AppError('Items are required', 400);
+    console.log('Physical sale request payload:', JSON.stringify(payload, null, 2));
+    console.log('User info:', JSON.stringify(user, null, 2));
+
+    if (!payload || typeof payload !== 'object') {
+      throw new AppError(`Invalid request body: expected object with "items" array, received ${typeof payload}`, 400);
+    }
+
+    if (!Array.isArray(payload.items)) {
+      throw new AppError(`Invalid request body: "items" must be an array. Received items: ${JSON.stringify(payload.items)}. Full payload: ${JSON.stringify(payload)}`, 400);
+    }
+
+    if (!payload.items.length) {
+      throw new AppError('Items array is empty. Please add at least one product to the sale.', 400);
+    }
+
+    for (let i = 0; i < payload.items.length; i++) {
+      const item = payload.items[i];
+      if (!item || typeof item !== 'object') {
+        throw new AppError(`Item at index ${i} is not a valid object`, 400);
+      }
+      if (typeof item.product_id !== 'number' || item.product_id <= 0) {
+        throw new AppError(`Item at index ${i}: product_id must be a positive number, got ${item.product_id}`, 400);
+      }
+      if (typeof item.quantity !== 'number' || item.quantity <= 0) {
+        throw new AppError(`Item at index ${i}: quantity must be a positive number, got ${item.quantity}`, 400);
+      }
+      if (typeof item.price !== 'number' || item.price < 0) {
+        throw new AppError(`Item at index ${i}: price must be a non-negative number, got ${item.price}`, 400);
+      }
     }
 
     return withTransaction(async (client) => {
