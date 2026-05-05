@@ -124,8 +124,29 @@ export const adminService = {
     return orders;
   },
   listPhysicalSales: async () => {
-    const result = await query('SELECT * FROM physical_sales ORDER BY created_at DESC');
-    return result.rows;
+    const salesResult = await query(`
+      SELECT ps.id, ps.sales_girl_id, ps.created_at,
+        u.fullname as sales_girl_name
+      FROM physical_sales ps
+      LEFT JOIN users u ON ps.sales_girl_id = u.id
+      ORDER BY ps.created_at DESC
+    `);
+
+    const sales = salesResult.rows;
+
+    for (const sale of sales) {
+      const itemsResult = await query(`
+        SELECT psi.id, psi.product_id, psi.quantity, psi.price, psi.total,
+          p.name as product_name
+        FROM physical_sale_items psi
+        LEFT JOIN products p ON psi.product_id = p.id
+        WHERE psi.sale_id = $1
+      `, [sale.id]);
+      sale.items = itemsResult.rows;
+      sale.total = itemsResult.rows.reduce((sum: number, item: any) => sum + Number(item.total || 0), 0);
+    }
+
+    return sales;
   },
   ensureProductStock
 };
