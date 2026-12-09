@@ -68,9 +68,3 @@ CREATE TABLE IF NOT EXISTS restocks (
   new_stock INTEGER NOT NULL,
   created_at TIMESTAMP DEFAULT NOW()
 );
-
--- Seed default admin
-INSERT INTO users (fullname, email, phone, password, role)
-SELECT 'Admin', 'admin@store.com', '', '$2b$10$4N6pS3t5p6u.7mPduqSg0eZCJzFZ2s2y2xZKKT2XxVOPb2.3xW1vK', 'admin'
-WHERE NOT EXISTS (SELECT 1 FROM users WHERE email = 'admin@store.com');
--- Password hash corresponds to: admin123
